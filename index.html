@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Promissória (Aliança)</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        /* --- Estilos base (adaptados do termo.html) --- */
+        body { 
+            font-family: Arial, sans-serif; 
+            background-color: #f0f2f5; 
+            display: flex; 
+            align-items: flex-start; 
+            justify-content: center; 
+            gap: 30px; 
+            padding: 20px; 
+            font-size: 14px;
+            flex-wrap: wrap;
+        }
+        #form-container { 
+            flex: 0 0 450px; 
+            background: #ffffff; 
+            padding: 25px; 
+            border-radius: 8px; 
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); 
+            position: sticky; 
+            top: 20px; 
+            max-height: 95vh; 
+            overflow-y: auto; 
+        }
+        #form-container h1 { text-align: center; margin-top: 0; margin-bottom: 25px; font-size: 1.5rem; color: #333; }
+        .form-section { margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 20px; }
+        .form-section:last-of-type { border-bottom: none; padding-bottom: 0; }
+        .form-section h2 { font-size: 1.1rem; color: #333; margin-top: 0; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 0.9rem; color: #555; }
+        .form-group input[type="text"], .form-group input[type="date"], .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        #gerar-pdf { display: block; width: 100%; padding: 12px; color: white; border: none; border-radius: 4px; font-size: 1rem; font-weight: bold; cursor: pointer; transition: background-color 0.3s ease; background-color: #007bff; }
+        #gerar-pdf:hover:not(:disabled) { background-color: #0056b3; }
+        #gerar-pdf:disabled { background-color: #aaa; cursor: not-allowed; }
+
+        /* --- Estilos do Preview da Nova Nota Promissória --- */
+        #preview-container { 
+            flex: 1; 
+            display: flex; 
+            justify-content: center;
+            min-width: 210mm; /* Largura A4 */
+        }
+        
+        #nota-promissoria {
+            width: 210mm; /* Largura A4 */
+            min-height: 297mm; /* Altura A4 */
+            padding: 20mm;
+            background: #ffffff; 
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); 
+            box-sizing: border-box; 
+            font-family: 'Times New Roman', Times, serif; 
+            color: #000;
+            font-size: 12pt;
+            /* text-transform: uppercase; */ /* Removido - Apenas algumas partes são maiúsculas */
+        }
+
+        .variavel { font-weight: bold; color: #0d47a1; transition: color 0.3s ease; }
+        .generating-pdf .variavel { color: #000; font-weight: normal; } /* Estilo para impressão */
+        
+        .np-header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        
+        .np-header-top-left {
+            font-weight: bold;
+        }
+
+        .np-header-top-right {
+            text-align: right;
+        }
+
+        .np-title {
+            font-family: Arial, sans-serif;
+            font-weight: bold;
+            font-size: 1.5rem;
+            text-align: center;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+
+        .np-valor-header {
+            text-align: right;
+            font-weight: bold;
+            font-size: 1.1rem;
+            margin-bottom: 25px;
+        }
+        .np-valor-header span {
+            font-size: 1.3rem;
+        }
+
+        .np-body {
+            line-height: 1.6;
+            margin-top: 20px;
+            font-size: 1.1rem;
+            text-align: justify;
+        }
+        
+        .np-info-block {
+            margin-top: 30px;
+            font-weight: bold;
+            line-height: 1.7;
+        }
+
+        .np-emitente-block {
+            margin-top: 25px;
+            line-height: 1.6;
+        }
+        .np-emitente-block strong {
+            display: inline-block;
+            width: 110px; /* Alinha os 'strong' */
+        }
+        
+        .np-footer-veracidade {
+            margin-top: 40px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .np-footer-assinaturas {
+            margin-top: 80px;
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+            font-weight: bold;
+        }
+        .np-footer-assinaturas > div {
+            width: 45%;
+            padding-top: 10px;
+            border-top: 1px solid #000;
+        }
+
+        .np-footer-localdata {
+            margin-top: 50px;
+            text-align: right;
+            font-weight: bold;
+        }
+
+
+        /* Classe para feedback no formulário */
+        .feedback-extenso {
+            font-size: 0.9rem;
+            color: #555;
+            background: #f8f9fa;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #eee;
+            margin-top: 5px;
+            min-height: 1.2em;
+        }
+
+        /* Toast (Notificações) */
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 1090; }
+        .toast { width: 350px; max-width: 90%; background-color: #333; color: white; padding: 15px; border-radius: 5px; margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); opacity: 0; transition: opacity 0.3s, transform 0.3s; transform: translateX(100%); }
+        .toast.show { opacity: 1; transform: translateX(0); }
+        .toast.bg-success { background-color: #198754; } 
+        .toast.bg-danger { background-color: #dc3545; }
+
+        /* Estilos de Geração de PDF (do termo.html) */
+        @media print, (min-width: 0px) {
+            .jsPDF-native-generating { display: block; background-color: #fff; padding: 0; margin: 0; }
+            .jsPDF-native-generating #form-container,
+            .jsPDF-native-generating #toast-container { display: none; }
+            .jsPDF-native-generating #preview-container { flex: none; justify-content: flex-start; margin: 0; padding: 0; }
+            .jsPDF-native-generating #nota-promissoria { box-shadow: none; margin: 0; height: 297mm; }
+        }
+
+    </style>
+</head>
+<body>
+    
+    <div class="toast-container" id="toast-container"></div>
+
+    <div id="form-container">
+        <h1>Gerar Promissória (Aliança)</h1>
+        
+        <div class="form-section">
+            <h2>Dados da Promissória</h2>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label for="serie">Série (Auto Mês/Ano):</label>
+                    <input type="text" id="serie">
+                </div>
+                <div class="form-group">
+                    <label for="valor-numerico">Valor (R$):</label>
+                    <input type="text" id="valor-numerico" class="campo-moeda" placeholder="180.000,00">
+                </div>
+            </div>
+             <div class="form-group">
+                <label>Valor por Extenso (Automático):</label>
+                <div id="valor-extenso-feedback" class="feedback-extenso"></div>
+            </div>
+        </div>
+
+        <div class="form-section">
+            <h2>Datas</h2>
+            <div class="grid-2">
+                 <div class="form-group">
+                    <label for="data-emissao">Data de Emissão (Auto):</label>
+                    <input type="date" id="data-emissao">
+                </div>
+                <div class="form-group">
+                    <label for="data-vencimento">Data de Vencimento (Auto):</label>
+                    <input type="date" id="data-vencimento">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Vencimento por Extenso (Automático):</label>
+                <div id="vencimento-extenso-feedback" class="feedback-extenso"></div>
+            </div>
+             <div class="form-group">
+                <label for="local-pagamento">Local de Pagamento/Emissão:</label>
+                <input type="text" id="local-pagamento" placeholder="GOIANIA GO">
+            </div>
+        </div>
+
+        <div class="form-section">
+            <h2>Dados do Emitente (Devedor)</h2>
+            <div class="form-group">
+                <label for="emitente-nome">Nome do Emitente:</label>
+                <input type="text" id="emitente-nome" placeholder="JOAQUIM ARAUJO SANTOS">
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label for="emitente-cpf">CPF nº:</label>
+                    <input type="text" id="emitente-cpf" placeholder="092.223.161.34">
+                </div>
+                <div class="form-group">
+                    <label for="emitente-telefone">Telefone:</label>
+                    <input type="text" id="emitente-telefone" placeholder="62.98214.0008">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="emitente-endereco">Endereço:</label>
+                <input type="text" id="emitente-endereco" placeholder="RUA PRES.GEORGE WASHINGTON QD 91 LOTE 04">
+            </div>
+            <div class="form-group">
+                <label for="emitente-bairro">Bairro:</label>
+                <input type="text" id="emitente-bairro" placeholder="JARDIM PRESIDENTE">
+            </div>
+            <div class="grid-2">
+                <div class="form-group">
+                    <label for="emitente-cidade-uf">Cidade/UF:</label>
+                    <input type="text" id="emitente-cidade-uf" placeholder="GOIANIA GO">
+                </div>
+                <div class="form-group">
+                    <label for="emitente-cep">CEP:</label>
+                    <input type="text" id="emitente-cep" placeholder="74.353.140">
+                </div>
+            </div>
+        </div>
+
+        <button id="gerar-pdf">Gerar PDF</button>
+    </div>
+
+    <div id="preview-container">
+        <div id="nota-promissoria">
+            
+            <div class="np-header-top">
+                <div class="np-header-top-left">
+                    Série: <span id="doc-serie" class="variavel">[Série]</span>
+                </div>
+                <div class="np-header-top-right">
+                    EMISSÃO: <span id="doc-emissao-top" class="variavel">[Emissão]</span>
+                </div>
+            </div>
+
+            <h1 class="np-title">PROMISSÓRIA</h1>
+
+            <div class="np-valor-header">
+                VALOR DO SALDO DEVEDOR
+                <br>
+                <span id="doc-valor-formatado" class="variavel">R$ 0,00</span>
+            </div>
+
+            <div class="np-body">
+                AOS <span id="doc-vencimento-extenso" class="variavel">[Vencimento por Extenso]</span> PAGAREI POR ESTA
+                UNICA NOTA PROMISSÓRIA O VALOR DE <span id="doc-valor-formatado-2" class="variavel">R$ 0,00</span>
+                (<span id="doc-valor-extenso" class="variavel">[Valor por Extenso]</span>), ESTOU CIENTE QUE ASSIM QUE A LIBERAÇÃO FOR FEITA EM
+                MINHA CONTA, PRECISO REPASSAR O VALOR DO ESCRITÓRIO,
+                VALORES ESTES REFERENTES À COMISSÃO, IMPOSTOS E HONORÁRIOS. A EMPRESA SE RESPONSABILIZA PELA LEI DE PROTEÇÃO DE DADOS (LGPD).
+            </div>
+
+            <div class="np-info-block">
+                Local de pagamento, <span id="doc-local-pagamento" class="variavel">[Local]</span>
+                <br>
+                PAGAMENTO SERÁ EFETIVADO EM CONTA DA REPRESENTANTE FINANCEIRA ALIANÇA SOLUÇOES EM NEGOCIOS LTDA
+                <br>
+                Data de emissão: <span id="doc-vencimento-info" class="variavel">[Vencimento]</span>
+            </div>
+
+            <div class="np-emitente-block">
+                <strong>Nome do emitente:</strong> <span id="doc-emitente-nome" class="variavel">[Nome Emitente]</span>
+                <br>
+                <strong>CPF:</strong> <span id="doc-emitente-cpf" class="variavel">[CPF Emitente]</span>
+                <br>
+                <strong>TELEFONE:</strong> <span id="doc-emitente-telefone" class="variavel">[Telefone Emitente]</span>
+                <br>
+                <strong>END:</strong> <span id="doc-emitente-endereco" class="variavel">[Endereço Emitente]</span>
+                <br>
+                <span id="doc-emitente-bairro" class="variavel">[Bairro]</span>
+                <br>
+                <strong>CEP:</strong> <span id="doc-emitente-cep" class="variavel">[CEP]</span>
+                <br>
+                <span id="doc-emitente-cidade-uf" class="variavel">[Cidade UF]</span>
+            </div>
+
+            <div class="np-footer-veracidade">
+                SEREM VERIDICAS AS INFORMAÇÕES CITADAS ACIMA, ASSINAMOS ENTRE PARTES.
+            </div>
+
+            <div class="np-footer-assinaturas">
+                <div>
+                    <span id="doc-emitente-nome-ass" class="variavel">[Nome Emitente]</span>
+                    <br>
+                    Assinatura do Emitente
+                </div>
+                <div>
+                    ALIANÇA SOLUÇOES EM NEGOCIOS LTDA
+                </div>
+            </div>
+
+            <div class="np-footer-localdata">
+                <span id="doc-emissao-bottom-local" class="variavel">[Local]</span>, <span id="doc-emissao-bottom-data" class="variavel">[Emissão]</span>
+            </div>
+
+        </div> 
+    </div> 
+
+
+    <script>
+        // Importa o jsPDF para o escopo local
+        const { jsPDF } = window.jspdf;
+
+        // --- FUNÇÕES UTILITÁRIAS (do termo.html) ---
+        const formatarMoeda = (v) => { if (typeof v === 'string') { if (v.startsWith('R$')) return v; v = moedaParaFloat(v); } return (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
+        const moedaParaFloat = (v) => { return parseFloat(String(v || '').replace('R$', '').trim().replace(/\./g, "").replace(",", ".")) || 0; };
+        
+        // Toast (Notificações)
+        const showToast = (message, type = 'success') => {
+            const toastContainer = document.getElementById('toast-container');
+            const toastId = 'toast-' + Date.now();
+            let bgClass = 'bg-success';
+            if (type === 'danger') bgClass = 'bg-danger';
+            
+            const toastEl = document.createElement('div');
+            toastEl.id = toastId;
+            toastEl.className = `toast ${bgClass}`;
+            toastEl.textContent = message;
+            toastContainer.appendChild(toastEl);
+            setTimeout(() => { toastEl.classList.add('show'); }, 10);
+            setTimeout(() => {
+                toastEl.classList.remove('show');
+                setTimeout(() => toastEl.remove(), 300);
+            }, 4000);
+        };
+
+        // --- NOVAS FUNÇÕES DE AUTOMAÇÃO ---
+
+        /**
+         * Converte uma string de data (YYYY-MM-DD ou DD/MM/YYYY) para extenso.
+         * Ex: '2025-07-18' -> 'DEZOITO de JULHO de DOIS MIL E VINTE E CINCO'
+         */
+        function dataParaExtenso(dataString) {
+            if (!dataString) return "";
+            
+            const meses = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+            
+            let dataObj;
+            if (dataString.includes('-')) { // Formato AAAA-MM-DD
+                const parts = dataString.split('-');
+                dataObj = new Date(parts[0], parts[1] - 1, parts[2]);
+            } else if (dataString.includes('/')) { // Formato DD/MM/AAAA
+                const parts = dataString.split('/');
+                dataObj = new Date(parts[2], parts[1] - 1, parts[0]);
+            } else {
+                return ""; // Formato inválido
+            }
+
+            // Adiciona verificação de data inválida (ex: 31/02)
+            if (isNaN(dataObj.getDate())) return "";
+            
+            // Corrige o fuso horário (common JS bug)
+            dataObj.setMinutes(dataObj.getMinutes() + dataObj.getTimezoneOffset());
+
+            const dia = dataObj.getDate();
+            const mesNome = meses[dataObj.getMonth()];
+            const ano = dataObj.getFullYear();
+
+            // Usamos a mesma lógica de 'numeroPorExtenso' para dia e ano
+            // Corrigido para 'UM' em vez de 'PRIMEIRO'
+            const diaExtenso = (dia === 1) ? "UM" : numeroPorExtenso(dia).split(' REAIS')[0]; 
+            const anoExtenso = numeroPorExtenso(ano).split(' REAIS')[0];
+
+            return `${diaExtenso} DE ${mesNome} DE ${anoExtenso}`.toUpperCase();
+        }
+
+        /**
+         * Converte um número (float ou string) para extenso em Reais.
+         * Ex: 114500.00 -> 'CENTO E QUATORZE MIL E QUINHENTOS REAIS'
+         */
+        function numeroPorExtenso(numero) {
+            numero = typeof numero === 'number' ? numero.toString() : numero.toString().replace(/[^\d,.-]/g, '');
+            numero = numero.replace(',', '.');
+            if (isNaN(parseFloat(numero))) return "";
+
+            let [inteiro, centavos] = parseFloat(numero).toFixed(2).split('.');
+            inteiro = parseInt(inteiro, 10);
+            centavos = parseInt(centavos, 10);
+            
+            const unidades = ["", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE"];
+            const especiais = ["DEZ", "ONZE", "DOZE", "TREZE", "QUATORZE", "QUINZE", "DEZESSEIS", "DEZESSETE", "DEZOITO", "DEZENOVE"];
+            const dezenas = ["", "DEZ", "VINTE", "TRINTA", "QUARENTA", "CINQUENTA", "SESSENTA", "SETENTA", "OITENTA", "NOVENTA"];
+            const centenas = ["", "CENTO", "DUZENTOS", "TREZENTOS", "QUATROCENTOS", "QUINHENTOS", "SEISCENTOS", "SETECENTOS", "OITOCENTOS", "NOVECENTOS"];
+            const milhares = ["", "MIL", "MILHÕES", "BILHÕES", "TRILHÕES"]; 
+
+            function converterGrupo(n) {
+                if (n === 0) return "";
+                if (n === 100) return "CEM";
+                
+                let str = "";
+                let c = Math.floor(n / 100);
+                let d = Math.floor((n % 100) / 10);
+                let u = n % 10;
+                
+                if (c > 0) str += centenas[c] + (d > 0 || u > 0 ? " E " : "");
+                if (d === 1 && u > 0) {
+                    str += especiais[u];
+                } else {
+                    if (d > 0) str += dezenas[d] + (u > 0 ? " E " : "");
+                    if (u > 0) str += unidades[u];
+                }
+                return str;
+            }
+
+            if (inteiro === 0) {
+                if (centavos > 0) return converterGrupo(centavos) + " CENTAVOS";
+                return "ZERO REAIS";
+            }
+
+            let grupos = [];
+            let temp = inteiro;
+            while (temp > 0) {
+                grupos.push(temp % 1000);
+                temp = Math.floor(temp / 1000);
+            }
+
+            let extenso = [];
+            for (let i = grupos.length - 1; i >= 0; i--) {
+                let grupo = grupos[i];
+                if (grupo === 0) continue;
+
+                let grupoStr = converterGrupo(grupo);
+                if (i === 1 && grupo === 1) { 
+                    extenso.push("MIL");
+                } else if (grupoStr) {
+                    extenso.push(grupoStr + " " + milhares[i]);
+                }
+            }
+
+            let resultado = extenso.join(" E ").replace(/\s+E\s+$/, '').trim();
+            resultado += (inteiro === 1 ? " REAL" : " REAIS");
+
+            if (centavos > 0) {
+                resultado += " E " + converterGrupo(centavos) + " CENTAVOS";
+            }
+
+            return resultado.toUpperCase().replace(/\s+/g, ' ');
+        }
+
+
+        // --- FUNÇÃO ATUALIZAR PREVIEW (Adaptada) ---
+        function atualizarPreview() {
+            // Mapeamento de campos de texto simples
+            const camposTexto = {
+                'serie': ['doc-serie'],
+                'emitente-nome': ['doc-emitente-nome', 'doc-emitente-nome-ass'],
+                'emitente-cpf': ['doc-emitente-cpf'],
+                'emitente-telefone': ['doc-emitente-telefone'],
+                'emitente-endereco': ['doc-emitente-endereco'],
+                'emitente-bairro': ['doc-emitente-bairro'],
+                'emitente-cep': ['doc-emitente-cep'],
+                'emitente-cidade-uf': ['doc-emitente-cidade-uf'],
+                'local-pagamento': ['doc-local-pagamento', 'doc-emissao-bottom-local']
+            };
+
+            for (const formId in camposTexto) {
+                const valor = document.getElementById(formId).value.toUpperCase(); // Força maiúsculas
+                camposTexto[formId].forEach(docId => {
+                    const el = document.getElementById(docId);
+                    if (el) el.textContent = valor || `[${el.id.replace('doc-', '').replace('-ass','')}]`;
+                });
+            }
+
+            // Lógica de Valores (Moeda e Extenso)
+            const valorInput = document.getElementById('valor-numerico');
+            const valorFloat = moedaParaFloat(valorInput.value);
+            const valorFormatado = formatarMoeda(valorFloat);
+            const valorExtensoFull = numeroPorExtenso(valorFloat);
+            
+            // Remove "REAIS" e "CENTAVOS" para o corpo do texto
+            const valorExtensoCurto = valorExtensoFull
+                .replace(" REAIS", "")
+                .replace(" E ZERO CENTAVOS", "")
+                .replace(" E ", " E ") // Garante espaço
+                .trim();
+            
+            document.getElementById('doc-valor-formatado').textContent = valorFormatado;
+            document.getElementById('doc-valor-formatado-2').textContent = valorFormatado;
+            document.getElementById('doc-valor-extenso').textContent = valorExtensoCurto || '[Valor por Extenso]';
+            document.getElementById('valor-extenso-feedback').textContent = valorExtensoFull;
+
+            // Lógica de Datas (Formato e Extenso)
+            const vencimentoInput = document.getElementById('data-vencimento').value; // AAAA-MM-DD
+            const emissaoInput = document.getElementById('data-emissao').value; // AAAA-MM-DD
+
+            const formatarDataBR = (dataAAAA) => {
+                if (!dataAAAA) return "";
+                try {
+                    const [a, m, d] = dataAAAA.split('-');
+                    return `${d}/${m}/${a}`;
+                } catch (e) { return ""; }
+            };
+            
+            const dataVencFormatada = formatarDataBR(vencimentoInput);
+            const dataVencExtenso = dataParaExtenso(vencimentoInput);
+            const dataEmissaoFormatada = formatarDataBR(emissaoInput);
+
+            // Popula os campos de data
+            document.getElementById('doc-vencimento-extenso').textContent = dataVencExtenso || '[Vencimento por Extenso]';
+            document.getElementById('vencimento-extenso-feedback').textContent = dataVencExtenso;
+            
+            // O campo "Data de emissão:" no meio do doc é, na verdade, o vencimento
+            document.getElementById('doc-vencimento-info').textContent = dataVencFormatada || '[Vencimento]'; 
+            
+            // A data de emissão real
+            document.getElementById('doc-emissao-top').textContent = dataEmissaoFormatada || '[Emissão]';
+            document.getElementById('doc-emissao-bottom-data').textContent = dataEmissaoFormatada || '[Emissão]';
+        }
+
+        // --- FUNÇÃO GERAR PDF (Corrigida) ---
+        async function gerarPdf() {
+            const botao = document.getElementById('gerar-pdf');
+            botao.textContent = 'Gerando PDF...';
+            botao.disabled = true;
+
+            const nomePessoa = document.getElementById('emitente-nome').value || 'nota_promissoria';
+            const filename = `${nomePessoa.trim().replace(/\s+/g, '_')}_NP_Alianca.pdf`;
+            
+            const documento = document.getElementById('nota-promissoria');
+            
+            document.body.classList.add('jsPDF-native-generating');
+            documento.classList.add('generating-pdf'); // Prepara para impressão
+
+            try {
+                const pdf = new jsPDF('p', 'mm', 'a4'); // 'p' = portrait
+                const docWidth = pdf.internal.pageSize.getWidth(); // 210mm
+
+                await pdf.html(documento, {
+                    callback: function(doc) {
+                        doc.save(filename);
+                        showToast("PDF gerado com sucesso!");
+                    },
+                    x: 0, 
+                    y: 0, 
+                    autoPaging: 'text', 
+                    width: docWidth, // Força a largura para 210mm
+                    windowWidth: documento.scrollWidth
+                });
+
+            } catch (error) {
+                console.error("Erro ao gerar PDF:", error);
+                showToast("Ocorreu um erro ao gerar o PDF.", "danger"); 
+            } finally {
+                document.body.classList.remove('jsPDF-native-generating');
+                documento.classList.remove('generating-pdf');
+                botao.textContent = 'Gerar PDF';
+                botao.disabled = false;
+            }
+        }
+
+
+        // --- INICIALIZAÇÃO E EVENT LISTENERS ---
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- NOVO: Helper para formatar Data para <input type="date"> ---
+            const formatarDataParaInput = (dateObj) => {
+                const ano = dateObj.getFullYear();
+                const mes = String(dateObj.getMonth() + 1).padStart(2, '0');
+                const dia = String(dateObj.getDate()).padStart(2, '0');
+                return `${ano}-${mes}-${dia}`;
+            };
+
+            // --- NOVO: Função para atualizar o vencimento baseado na emissão ---
+            const atualizarVencimentoAutomatico = (dataEmissaoStr) => {
+                const vencimentoInput = document.getElementById('data-vencimento');
+                
+                if (!dataEmissaoStr) {
+                    vencimentoInput.value = "";
+                    return;
+                }
+                
+                try {
+                    // Parse seguro da data de emissão (evita bugs de fuso)
+                    const parts = dataEmissaoStr.split('-'); // [YYYY, MM, DD]
+                    const dataEmissao = new Date(parts[0], parts[1] - 1, parts[2]); // Mês é 0-indexado
+                    
+                    dataEmissao.setDate(dataEmissao.getDate() + 1); // Adiciona 1 dia
+                    vencimentoInput.value = formatarDataParaInput(dataEmissao);
+                } catch (e) {
+                    vencimentoInput.value = ""; // Limpa se a data for inválida
+                }
+            };
+            
+            // --- NOVO: Define a data de emissão como hoje ---
+            const hoje = new Date();
+            const ano = hoje.getFullYear();
+            const dataAtualFormatada = formatarDataParaInput(hoje);
+            document.getElementById('data-emissao').value = dataAtualFormatada;
+
+            // --- NOVO: Define a Série (Mês/Ano) ---
+            const mesSemPadding = hoje.getMonth() + 1; // Pega o Mês (1-12)
+            const serieAtualFormatada = `${mesSemPadding}/${ano}`;
+            document.getElementById('serie').value = serieAtualFormatada;
+            // ----------------------------------------
+            
+            // --- NOVO: Define a data de vencimento como "amanhã" ---
+            atualizarVencimentoAutomatico(dataAtualFormatada);
+            // ------------------------------------------------
+            
+            // Listeners do formulário
+            document.querySelectorAll('#form-container input').forEach(input => {
+                input.addEventListener('input', atualizarPreview); // Listener principal
+                
+                // Força maiúsculas ao sair do campo
+                if(input.type === 'text') {
+                    input.addEventListener('blur', () => { input.value = input.value.toUpperCase(); atualizarPreview(); });
+                }
+            });
+
+            // --- NOVO: Listener específico para data de emissão ---
+            // Atualiza o vencimento (amanhã) toda vez que a emissão for alterada
+            document.getElementById('data-emissao').addEventListener('input', (e) => {
+                atualizarVencimentoAutomatico(e.target.value);
+                atualizarPreview(); // Força a atualização do preview
+            });
+
+            // Listener específico para moeda
+            document.querySelectorAll('.campo-moeda').forEach(input => {
+                input.addEventListener('blur', function() { 
+                    if (this.value.trim() !== "") { 
+                        const valorNumerico = moedaParaFloat(this.value); 
+                        // Formata para string simples (ex: 180.000,00)
+                        this.value = valorNumerico.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[^0-9,]/g, (match) => match === ',' ? ',' : '');
+                        atualizarPreview(); 
+                    } 
+                });
+            });
+
+            // Botão Gerar PDF
+            document.getElementById('gerar-pdf').addEventListener('click', gerarPdf);
+
+            // Preenche os placeholders iniciais (agora só para 'placeholder')
+            document.getElementById('valor-numerico').placeholder = "180.000,00";
+            document.getElementById('local-pagamento').placeholder = "GOIANIA GO";
+            document.getElementById('emitente-nome').placeholder = "JOAQUIM ARAUJO SANTOS";
+            document.getElementById('emitente-cpf').placeholder = "092.223.161.34";
+            document.getElementById('emitente-telefone').placeholder = "62.98214.0008";
+            document.getElementById('emitente-endereco').placeholder = "RUA PRES.GEORGE WASHINGTON QD 91 LOTE 04";
+            document.getElementById('emitente-bairro').placeholder = "JARDIM PRESIDENTE";
+            document.getElementById('emitente-cidade-uf').placeholder = "GOIANIA GO";
+            document.getElementById('emitente-cep').placeholder = "74.353.140";
+            
+            // Simula o preenchimento inicial para os campos com 'value' e as novas datas
+            atualizarPreview();
+        });
+    </script>
+
+</body>
+</html>
